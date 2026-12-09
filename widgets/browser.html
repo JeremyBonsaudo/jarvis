@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; }
+  form { display: flex; gap: 4px; padding: 4px; }
+  button, input { background: rgba(0, 229, 255, .08); color: #c8f6ff; border: 1px solid rgba(0, 229, 255, .35); border-radius: 4px; font: inherit; padding: 4px 8px; }
+  button { cursor: pointer; color: #00e5ff; }
+  button:hover { background: rgba(0, 229, 255, .2); }
+  input { flex: 1; outline: none; }
+  input:focus { border-color: #00e5ff; box-shadow: 0 0 6px rgba(0, 229, 255, .5); }
+  iframe { flex: 1; border: 1px solid rgba(0, 229, 255, .25); border-radius: 4px; margin: 0 4px 4px; background: #fff; }
+  #hint { font-size: 11px; opacity: .6; padding: 0 6px 4px; }
+</style>
+<form id="bar">
+  <button type="button" id="back" title="Précédent">◀</button>
+  <button type="button" id="fwd" title="Suivant">▶</button>
+  <button type="button" id="reload" title="Recharger">⟳</button>
+  <input id="url" placeholder="Adresse ou recherche" autocomplete="off">
+  <button type="button" id="go">Go</button>
+</form>
+<iframe id="page" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
+<div id="hint">Certains sites (YouTube, GitHub…) refusent d'être affichés dans un cadre : page blanche ou erreur.</div>
+<script>
+  const page = document.getElementById('page'), input = document.getElementById('url')
+  // shortcut: history only tracks URLs typed here, links clicked inside the page are invisible (cross-origin)
+  let hist = [], pos = -1
+
+  function toUrl(text) {
+    text = text.trim()
+    if (/^https?:\/\//i.test(text)) return text
+    if (/^[^\s]+\.[a-z]{2,}(\/.*)?$/i.test(text)) return 'https://' + text
+    // igu=1 : variante de Google qui accepte d'être affichée dans une iframe
+    return 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(text)
+  }
+  function show() { page.src = input.value = hist[pos] }
+  function go(text) {
+    hist = hist.slice(0, pos + 1).concat(toUrl(text))
+    pos = hist.length - 1
+    show()
+  }
+
+  // No form submit: the widget iframe has no allow-forms, so submit is blocked before the event fires.
+  const submit = () => { if (input.value.trim()) go(input.value) }
+  document.getElementById('go').onclick = submit
+  input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); submit() } }
+  document.getElementById('back').onclick = () => { if (pos > 0) { pos--; show() } }
+  document.getElementById('fwd').onclick = () => { if (pos < hist.length - 1) { pos++; show() } }
+  document.getElementById('reload').onclick = () => { if (pos >= 0) show() }
+  go('https://www.google.com/?igu=1')
+</script>

@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; gap: 6px; }
+  #head { display: flex; align-items: center; gap: 6px; }
+  #name { flex: 1; cursor: pointer; text-transform: uppercase; letter-spacing: 2px; font-size: 11px; color: #00e5ff; }
+  #time { font-size: 11px; opacity: .55; }
+  button { background: none; border: 1px solid rgba(0, 229, 255, .35); border-radius: 4px; color: #00e5ff; font: 13px 'Segoe UI', sans-serif; padding: 0 7px; cursor: pointer; }
+  button:disabled { opacity: .25; cursor: default; }
+  #list { flex: 1; overflow-y: auto; }
+  .ev { display: flex; gap: 8px; padding: 3px 0; }
+  .ev .h { flex: 0 0 82px; font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
+  .ev .loc { font-size: 11px; opacity: .55; }
+  .ev.now .h, .ev.now .t { color: #00e5ff; text-shadow: 0 0 8px rgba(0, 229, 255, .6); }
+  .ev.past { opacity: .4; }
+  #msg { font-size: 12px; opacity: .7; }
+</style>
+<div id="head">
+  <button id="prev" aria-label="Jour précédent">‹</button>
+  <div id="name" title="Revenir à aujourd'hui"></div>
+  <div id="time"></div>
+  <button id="next" aria-label="Jour suivant">›</button>
+</div>
+<div id="msg">Chargement…</div>
+<div id="list"></div>
+<script>
+  // Les données passent par Jarvis ({gcal: true}) : l'adresse iCal privée reste dans le .env.
+  const $ = (id) => document.getElementById(id)
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+  const hm = (d) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  const MAX = 6 // Jarvis only sends today + 6 days
+  let events = [], offset = 0, loaded = false
+
+  function dayLabel(diff, d) {
+    if (diff === 0) return "Aujourd'hui"
+    if (diff === 1) return 'Demain'
+    return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+  }
+
+  function render() {
+    const now = new Date()
+    const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() + offset)
+    const to = new Date(from); to.setDate(to.getDate() + 1)
+    $('name').textContent = dayLabel(offset, from)
+    $('prev').disabled = offset === 0
+    $('next').disabled = offset === MAX
+    const day = events.filter((e) => {
+      const s = new Date(e.start), end = new Date(e.end)
+      return s < to && (end > from || s >= from)
+    })
+    let html = ''
+    for (const e of day) {
+      const s = new Date(e.start), end = new Date(e.end)
+      const cls = end <= now ? 'past' : s <= now ? 'now' : ''
+      const h = e.allDay ? 'Journée' : `${hm(s)}–${hm(end)}`
+      html += `<div class="ev ${cls}"><div class="h">${h}</div><div><div class="t">${esc(e.title)}</div>` +
+        (e.location ? `<div class="loc">${esc(e.location)}</div>` : '') + '</div></div>'
+    }
+    $('list').innerHTML = html
+    if (loaded) $('msg').textContent = day.length ? '' : 'Rien de prévu ce jour-là.'
+  }
+
+  addEventListener('message', (ev) => {
+    if (ev.data?.gcal) {
+      events = ev.data.gcal
+      loaded = true
+      $('time').textContent = 'màj ' + hm(new Date())
+      render()
+    }
+    if (ev.data?.gcalError) $('msg').textContent = 'Erreur : ' + ev.data.gcalError
+  })
+  const poll = () => parent.postMessage({ gcal: true }, '*')
+  const go = (d) => { offset = Math.min(MAX, Math.max(0, offset + d)); render() }
+  $('prev').onclick = () => go(-1)
+  $('next').onclick = () => go(1)
+  $('name').onclick = () => { offset = 0; poll(); render() }
+  render()
+  poll()
+  setInterval(poll, 60e3) // each answer also re-renders, so "now" / "past" stays current
+  addEventListener('focus', poll)
+</script>

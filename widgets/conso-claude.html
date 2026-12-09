@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; gap: 14px; padding: 12px; box-sizing: border-box; }
+  .row .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
+  .label { letter-spacing: .08em; text-transform: uppercase; font-size: 11px; opacity: .8; }
+  .pct { font-size: 20px; color: #00e5ff; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; background: rgba(0, 229, 255, .1); border: 1px solid rgba(0, 229, 255, .3); border-radius: 4px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: #00e5ff; box-shadow: 0 0 8px #00e5ff; transition: width .6s; }
+  .warn .fill { background: #ffb347; box-shadow: 0 0 8px #ffb347; }
+  .warn .pct { color: #ffb347; }
+  .crit .fill { background: #ff6b6b; box-shadow: 0 0 8px #ff6b6b; }
+  .crit .pct { color: #ff6b6b; }
+  .reset { font-size: 11px; opacity: .65; margin-top: 4px; }
+  #foot { margin-top: auto; font-size: 11px; opacity: .55; display: flex; justify-content: space-between; }
+  #err { color: #ff6b6b; font-size: 12px; }
+</style>
+<div id="rows"></div>
+<div id="err"></div>
+<div id="foot"><span id="updated">Chargement…</span><span>maj toutes les 5 min</span></div>
+<script>
+  const ROWS = [
+    ['five_hour', 'Session (5 h)'],
+    ['seven_day', 'Semaine'],
+    ['seven_day_opus', 'Semaine · Opus'],
+    ['seven_day_sonnet', 'Semaine · Sonnet'],
+  ]
+  const $ = (id) => document.getElementById(id)
+
+  function resetText(iso) {
+    if (!iso) return ''
+    const d = new Date(iso)
+    const mins = Math.max(0, Math.round((d - Date.now()) / 60000))
+    const left = mins >= 1440 ? Math.floor(mins / 1440) + ' j ' + Math.floor((mins % 1440) / 60) + ' h'
+      : mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min'
+    const when = d.toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    return 'Reset dans ' + left + ' (' + when + ')'
+  }
+
+  function render(u) {
+    $('rows').textContent = ''
+    for (const [key, label] of ROWS) {
+      const l = u[key]
+      if (!l || typeof l.utilization !== 'number') continue
+      const p = Math.round(l.utilization)
+      const row = document.createElement('div')
+      row.className = 'row' + (p >= 90 ? ' crit' : p >= 70 ? ' warn' : '')
+      row.innerHTML = '<div class="head"><span class="label"></span><span class="pct"></span></div>'
+        + '<div class="bar"><div class="fill"></div></div><div class="reset"></div>'
+      row.querySelector('.label').textContent = label
+      row.querySelector('.pct').textContent = p + ' %'
+      row.querySelector('.reset').textContent = resetText(l.resets_at)
+      $('rows').append(row)
+      requestAnimationFrame(() => { row.querySelector('.fill').style.width = Math.min(100, p) + '%' })
+    }
+    if (!$('rows').children.length) $('err').textContent = 'Réponse inattendue de l\'API : ' + Object.keys(u).join(', ')
+  }
+
+  addEventListener('message', (e) => {
+    if (e.data.usage) {
+      $('err').textContent = ''
+      render(e.data.usage)
+      $('updated').textContent = 'Mis à jour ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    }
+    if (e.data.usageError) $('err').textContent = e.data.usageError
+  })
+  const ask = () => parent.postMessage({ usage: true }, '*')
+  ask()
+  setInterval(ask, 5 * 60_000)
+</script>

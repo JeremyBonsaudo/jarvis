@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; justify-content: center; padding: 8px; box-sizing: border-box; }
+  #city { text-transform: uppercase; letter-spacing: 2px; font-size: 11px; opacity: .7; }
+  #now { display: flex; align-items: center; gap: 10px; }
+  #icon { font-size: 38px; }
+  #temp { font-size: 44px; font-weight: 300; color: #00e5ff; text-shadow: 0 0 10px rgba(0, 229, 255, .6); }
+  #desc { opacity: .85; }
+  #extra { font-size: 11px; opacity: .65; margin-top: 2px; }
+  #days { display: flex; gap: 6px; margin-top: 10px; }
+  .day { flex: 1; text-align: center; border: 1px solid rgba(0, 229, 255, .25); border-radius: 4px; padding: 4px 0; }
+  .day b { display: block; font-weight: 400; text-transform: capitalize; opacity: .7; font-size: 11px; }
+  .day i { display: block; font-style: normal; font-size: 18px; }
+  .day span { color: #00e5ff; }
+</style>
+<div id="city">Paris</div>
+<div id="now"><div id="icon">…</div><div><div id="temp">--°</div><div id="desc">Chargement…</div></div></div>
+<div id="extra"></div>
+<div id="days"></div>
+<script>
+  const URL_API = 'https://api.open-meteo.com/v1/forecast?latitude=48.8566&longitude=2.3522&timezone=Europe%2FParis'
+    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code'
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=5'
+
+  // codes WMO -> icône + libellé
+  function wmo(c) {
+    if (c === 0) return ['☀️', 'Ensoleillé']
+    if (c <= 2) return ['🌤️', 'Peu nuageux']
+    if (c === 3) return ['☁️', 'Couvert']
+    if (c <= 48) return ['🌫️', 'Brouillard']
+    if (c <= 57) return ['🌦️', 'Bruine']
+    if (c <= 67) return ['🌧️', 'Pluie']
+    if (c <= 77) return ['🌨️', 'Neige']
+    if (c <= 82) return ['🌧️', 'Averses']
+    if (c <= 86) return ['🌨️', 'Averses de neige']
+    return ['⛈️', 'Orage']
+  }
+
+  async function load() {
+    try {
+      const d = await (await fetch(URL_API)).json()
+      const c = d.current, [ic, label] = wmo(c.weather_code)
+      document.getElementById('icon').textContent = ic
+      document.getElementById('temp').textContent = Math.round(c.temperature_2m) + '°'
+      document.getElementById('desc').textContent = label
+      document.getElementById('extra').textContent =
+        `Ressenti ${Math.round(c.apparent_temperature)}° · Humidité ${c.relative_humidity_2m}% · Vent ${Math.round(c.wind_speed_10m)} km/h`
+      document.getElementById('days').innerHTML = d.daily.time.map((t, i) => `
+        <div class="day"><b>${i ? new Date(t).toLocaleDateString('fr-FR', { weekday: 'short' }) : 'auj.'}</b>
+        <i>${wmo(d.daily.weather_code[i])[0]}</i>
+        <span>${Math.round(d.daily.temperature_2m_max[i])}°</span> ${Math.round(d.daily.temperature_2m_min[i])}°
+        <div style="font-size:10px;opacity:.6">💧${d.daily.precipitation_probability_max[i]}%</div></div>`).join('')
+    } catch {
+      document.getElementById('desc').textContent = 'Météo indisponible'
+    }
+  }
+  load()
+  setInterval(load, 15 * 60 * 1000)
+</script>

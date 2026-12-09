@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; }
+  #term { height: 100%; padding: 6px; box-sizing: border-box; }
+  .xterm-viewport { background: transparent !important; }
+</style>
+<div id="term"></div>
+<script>
+  // PowerShell of the PC, through Jarvis (main.cjs shell:*). Only works under this file name.
+  const send = (shell) => parent.postMessage({ shell }, '*')
+  const term = new Terminal({
+    allowTransparency: true,
+    cursorBlink: true,
+    fontFamily: 'Consolas, monospace',
+    fontSize: 13,
+    theme: { background: 'rgba(0, 20, 30, 0.55)', foreground: '#c8f6ff', cursor: '#00e5ff', selectionBackground: 'rgba(0, 229, 255, 0.3)' },
+  })
+  const fit = new FitAddon.FitAddon()
+  term.loadAddon(fit)
+  term.open(document.getElementById('term'))
+  fit.fit()
+
+  let ready = false
+  addEventListener('message', (ev) => {
+    if (typeof ev.data?.shellReplay === 'string') {
+      term.write(ev.data.shellReplay)
+      ready = true
+    }
+    if (ready && typeof ev.data?.shellData === 'string') term.write(ev.data.shellData)
+  })
+  term.onData((input) => send({ input }))
+  term.onResize(({ cols, rows }) => send({ resize: [cols, rows] }))
+  new ResizeObserver(() => fit.fit()).observe(document.body)
+  // Ctrl+C copies when text is selected, Ctrl+V pastes (else xterm sends them to the shell).
+  term.attachCustomKeyEventHandler((e) => {
+    if (e.type !== 'keydown' || !e.ctrlKey) return true
+    if (e.key === 'c' && term.hasSelection()) {
+      navigator.clipboard.writeText(term.getSelection()).catch(() => {})
+      return false
+    }
+    if (e.key === 'v') return false
+    return true
+  })
+  send({ start: [term.cols, term.rows] })
+  term.focus()
+</script>

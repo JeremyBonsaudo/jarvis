@@ -1,0 +1,156 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  #bar { display: flex; gap: 4px; padding: 4px; align-items: center; }
+  button, label.btn { background: rgba(0, 229, 255, .08); color: #00e5ff; border: 1px solid rgba(0, 229, 255, .35); border-radius: 4px; font: inherit; padding: 4px 8px; cursor: pointer; }
+  button:hover, label.btn:hover { background: rgba(0, 229, 255, .2); }
+  button.on { background: rgba(0, 229, 255, .3); }
+  #name { flex: 1; opacity: .7; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #view { flex: 1; position: relative; margin: 0 4px 4px; border: 1px solid rgba(0, 229, 255, .25); border-radius: 4px; }
+  #view.drag { border-color: #00e5ff; box-shadow: 0 0 10px rgba(0, 229, 255, .5) inset; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #msg { position: absolute; inset: auto 0 6px; text-align: center; font-size: 11px; opacity: .6; pointer-events: none; }
+  input[type=file] { display: none; }
+  #lights { display: none; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 2px 8px 6px; font-size: 11px; align-items: center; }
+  #lights.open { display: grid; }
+  #lights input[type=range] { accent-color: #00e5ff; }
+  #lights input[type=color] { width: 40px; height: 18px; padding: 0; border: 1px solid rgba(0, 229, 255, .35); background: none; }
+</style>
+<div id="bar">
+  <label class="btn" title="Ouvrir un modèle">Ouvrir<input type="file" id="file" accept=".glb,.gltf,.obj,.stl,.3mf"></label>
+  <button id="wire" title="Fil de fer">▦</button>
+  <button id="spin" class="on" title="Rotation auto">⟳</button>
+  <button id="reset" title="Recadrer">⌖</button>
+  <button id="light" title="Lumière">☀</button>
+  <button id="rotx" title="Pivoter de 90° (axe X)">⤾X</button>
+  <button id="rotz" title="Pivoter de 90° (axe Z)">⤾Z</button>
+  <span id="name">Démo</span>
+</div>
+<div id="lights">
+  <span>Ambiante</span><input type="range" id="amb" min="0" max="3" step="0.05" value="1.2">
+  <span>Soleil</span><input type="range" id="sunI" min="0" max="5" step="0.05" value="1.5">
+  <span>Direction</span><input type="range" id="azi" min="0" max="360" value="37">
+  <span>Hauteur</span><input type="range" id="ele" min="-90" max="90" value="50">
+  <span>Couleur</span><input type="color" id="sunC" value="#ffffff">
+</div>
+<div id="view"><div id="msg">Glisse un fichier .glb / .obj / .stl / .3mf ici</div></div>
+<script type="importmap">
+  { "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  } }
+</script>
+<script type="module">
+  import * as THREE from 'three'
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+  import { OBJLoader } from 'three/addons/loaders/OBJLoader.js'
+  import { STLLoader } from 'three/addons/loaders/STLLoader.js'
+  import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js'
+
+  const view = document.getElementById('view'), msg = document.getElementById('msg'), nameEl = document.getElementById('name')
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  renderer.setPixelRatio(devicePixelRatio)
+  view.prepend(renderer.domElement)
+
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000)
+  const controls = new OrbitControls(camera, renderer.domElement)
+  controls.enableDamping = true
+  controls.autoRotate = true
+  const amb = new THREE.HemisphereLight(0xc8f6ff, 0x002830, 1.2)
+  scene.add(amb)
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5)
+  scene.add(sun)
+  const $ = id => document.getElementById(id)
+  function updateLights() {
+    amb.intensity = +$('amb').value
+    sun.intensity = +$('sunI').value
+    sun.color.set($('sunC').value)
+    const a = THREE.MathUtils.degToRad(+$('azi').value), e = THREE.MathUtils.degToRad(+$('ele').value)
+    sun.position.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(6)
+  }
+  $('lights').oninput = updateLights
+  $('light').onclick = e => e.target.classList.toggle('on', $('lights').classList.toggle('open'))
+  updateLights()
+  const grid = new THREE.GridHelper(2, 20, 0x00e5ff, 0x0a4a55)
+  grid.material.transparent = true
+  grid.material.opacity = .35
+  scene.add(grid)
+
+  const hud = new THREE.MeshStandardMaterial({ color: 0x00e5ff, metalness: .3, roughness: .4 })
+  let model = null, wire = false
+
+  // Normalise taille (rayon 1) et pose le modèle sur la grille
+  function show(obj, label) {
+    if (model) scene.remove(model)
+    model = obj
+    const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()).length() || 1
+    obj.scale.multiplyScalar(2 / size)
+    box.setFromObject(obj)
+    const c = box.getCenter(new THREE.Vector3())
+    obj.position.sub(new THREE.Vector3(c.x, box.min.y, c.z))
+    scene.add(obj)
+    applyWire()
+    reset()
+    nameEl.textContent = label
+  }
+  function reset() {
+    camera.position.set(1.8, 1.4, 1.8)
+    controls.target.set(0, 0.5, 0)
+    controls.update()
+  }
+  function applyWire() {
+    model?.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => m.wireframe = wire) })
+  }
+
+  function load(file) {
+    const ext = file.name.split('.').pop().toLowerCase()
+    msg.textContent = 'Chargement…'
+    file.arrayBuffer().then(buf => {
+      if (ext === 'stl') return new THREE.Mesh(new STLLoader().parse(buf), hud.clone())
+      if (ext === '3mf') {
+        const obj = new ThreeMFLoader().parse(buf)
+        obj.rotation.x = -Math.PI / 2 // 3MF est Z-up
+        return obj
+      }
+      if (ext === 'obj') {
+        const obj = new OBJLoader().parse(new TextDecoder().decode(buf))
+        obj.traverse(o => { if (o.isMesh) o.material = hud.clone() })
+        return obj
+      }
+      // shortcut: un .gltf avec .bin/textures séparés ne charge pas (fichier unique seulement), utiliser .glb
+      return new Promise((ok, ko) => new GLTFLoader().parse(buf, '', g => ok(g.scene), ko))
+    }).then(obj => { show(obj, file.name); msg.textContent = '' })
+      .catch(e => { msg.textContent = 'Erreur : ' + (e.message || e) })
+  }
+
+  document.getElementById('file').onchange = e => e.target.files[0] && load(e.target.files[0])
+  view.ondragover = e => { e.preventDefault(); view.classList.add('drag') }
+  view.ondragleave = () => view.classList.remove('drag')
+  view.ondrop = e => { e.preventDefault(); view.classList.remove('drag'); e.dataTransfer.files[0] && load(e.dataTransfer.files[0]) }
+  document.getElementById('wire').onclick = e => { wire = !wire; e.target.classList.toggle('on', wire); applyWire() }
+  document.getElementById('spin').onclick = e => { controls.autoRotate = !controls.autoRotate; e.target.classList.toggle('on', controls.autoRotate) }
+  document.getElementById('reset').onclick = reset
+  // Pivote le modèle de 90° puis le repose sur la grille
+  function turn(axis) {
+    if (!model) return
+    model.rotateOnWorldAxis(axis, Math.PI / 2)
+    const box = new THREE.Box3().setFromObject(model), c = box.getCenter(new THREE.Vector3())
+    model.position.sub(new THREE.Vector3(c.x, box.min.y, c.z))
+  }
+  document.getElementById('rotx').onclick = () => turn(new THREE.Vector3(1, 0, 0))
+  document.getElementById('rotz').onclick = () => turn(new THREE.Vector3(0, 0, 1))
+
+  new ResizeObserver(() => {
+    const { clientWidth: w, clientHeight: h } = view
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+  }).observe(view)
+
+  show(new THREE.Mesh(new THREE.TorusKnotGeometry(0.5, 0.17, 160, 24), hud), 'Démo')
+  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera) })
+</script>

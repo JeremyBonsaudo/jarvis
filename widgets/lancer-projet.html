@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; gap: 8px; padding: 8px; box-sizing: border-box; }
+  .bar { display: flex; gap: 8px; align-items: center; }
+  button { background: rgba(0, 229, 255, .08); color: #00e5ff; border: 1px solid #00e5ff; border-radius: 4px; padding: 6px 14px; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { background: rgba(0, 229, 255, .2); box-shadow: 0 0 8px rgba(0, 229, 255, .5); }
+  button:disabled { opacity: .35; cursor: default; }
+  #stop { color: #ff6b6b; border-color: #ff6b6b; background: rgba(255, 107, 107, .08); }
+  #status { margin-left: auto; font-size: 12px; opacity: .85; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #456; margin-right: 6px; }
+  .on .dot { background: #00e5ff; box-shadow: 0 0 6px #00e5ff; }
+  #urls a { color: #00e5ff; margin-right: 10px; font-size: 12px; }
+  #log { flex: 1; overflow: auto; margin: 0; padding: 6px; background: rgba(0, 20, 30, .5); border: 1px solid rgba(0, 229, 255, .2); border-radius: 4px; font: 11px Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  .tag { color: #00e5ff; }
+</style>
+<div class="bar">
+  <button id="start">▶ Lancer</button>
+  <button id="stop">■ Tout couper</button>
+  <span id="status"><span class="dot"></span>Arrêté</span>
+</div>
+<div id="urls"></div>
+<pre id="log"></pre>
+<script>
+  const $ = (id) => document.getElementById(id)
+  const MAX_LINES = 400
+  const urls = new Set()
+  const send = (run) => parent.postMessage({ run }, '*')
+
+  $('start').onclick = () => send('start')
+  $('stop').onclick = () => send('stop')
+
+  function setRunning(names) {
+    const on = names.length > 0
+    $('status').className = on ? 'on' : ''
+    $('status').innerHTML = '<span class="dot"></span>' + (on ? 'En cours : ' + names.join(', ') : 'Arrêté')
+    $('start').disabled = on
+    $('stop').disabled = !on
+    if (!on) { urls.clear(); $('urls').textContent = '' }
+  }
+
+  function addLog(name, text) {
+    text = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '') // strip terminal colors
+    for (const m of text.matchAll(/https?:\/\/(?:localhost|127\.0\.0\.1):\d+\/?/g)) {
+      if (urls.has(m[0])) continue
+      urls.add(m[0])
+      const a = document.createElement('a')
+      a.textContent = m[0]
+      $('urls').append(a)
+    }
+    const log = $('log')
+    const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 10
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue
+      const tag = document.createElement('span')
+      tag.className = 'tag'
+      tag.textContent = '[' + name + '] '
+      log.append(tag, line + '\n')
+    }
+    while (log.childNodes.length > MAX_LINES * 2) log.firstChild.remove()
+    if (stick) log.scrollTop = log.scrollHeight
+  }
+
+  addEventListener('message', (e) => {
+    if (e.data.running) setRunning(e.data.running)
+    if (e.data.log) addLog(e.data.log.name, e.data.log.text)
+  })
+  setRunning([])
+  send('status')
+</script>

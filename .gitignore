@@ -1,0 +1,16 @@
+node_modules/
+dist/
+out/
+*.tsbuildinfo
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Binaires whisper.cpp (lourds, à copier à la main)
+whisper/
+whisper-cuda/
+
+# Fichier de commande éphémère écrit par Claude
+widgets/.ui-cmd

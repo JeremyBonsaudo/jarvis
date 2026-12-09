@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font-family: "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; box-sizing: border-box; }
+  #time { font-size: 44px; font-variant-numeric: tabular-nums; letter-spacing: 2px; color: #00e5ff; text-shadow: 0 0 12px rgba(0,229,255,.6); }
+  .btns { display: flex; gap: 8px; }
+  button { background: rgba(0,229,255,.08); color: #c8f6ff; border: 1px solid #00e5ff; border-radius: 4px; padding: 6px 14px; font: inherit; cursor: pointer; }
+  button:hover { background: rgba(0,229,255,.2); }
+  button:disabled { opacity: .35; cursor: default; }
+  ol { margin: 0; padding: 0 0 0 28px; width: 100%; max-width: 260px; overflow-y: auto; flex: 0 1 auto; font-variant-numeric: tabular-nums; font-size: 13px; }
+  li { padding: 2px 0; border-bottom: 1px solid rgba(0,229,255,.15); }
+  li span { float: right; opacity: .6; }
+</style>
+</head>
+<body>
+  <div id="time">00:00.00</div>
+  <div class="btns">
+    <button id="start">Démarrer</button>
+    <button id="lap" disabled>Tour</button>
+    <button id="reset">Reset</button>
+  </div>
+  <ol id="laps"></ol>
+<script>
+  const $ = id => document.getElementById(id);
+  let startAt = 0, elapsed = 0, running = false, lastLap = 0, raf;
+
+  const fmt = ms => {
+    const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, c = Math.floor(ms / 10) % 100;
+    const p = n => String(n).padStart(2, '0');
+    return (m >= 60 ? Math.floor(m / 60) + ':' + p(m % 60) : p(m)) + ':' + p(s) + '.' + p(c);
+  };
+  const now = () => running ? elapsed + performance.now() - startAt : elapsed;
+  const tick = () => { $('time').textContent = fmt(now()); raf = requestAnimationFrame(tick); };
+
+  $('start').onclick = () => {
+    if (running) { elapsed = now(); running = false; cancelAnimationFrame(raf); $('time').textContent = fmt(elapsed); }
+    else { startAt = performance.now(); running = true; tick(); }
+    $('start').textContent = running ? 'Pause' : 'Reprendre';
+    $('lap').disabled = !running;
+  };
+  $('lap').onclick = () => {
+    const t = now(), li = document.createElement('li');
+    li.innerHTML = fmt(t - lastLap) + '<span>' + fmt(t) + '</span>';
+    lastLap = t;
+    $('laps').prepend(li);
+  };
+  $('reset').onclick = () => {
+    running = false; cancelAnimationFrame(raf); elapsed = lastLap = 0;
+    $('time').textContent = fmt(0); $('laps').innerHTML = '';
+    $('start').textContent = 'Démarrer'; $('lap').disabled = true;
+  };
+  // Voice commands relayed by Jarvis.
+  addEventListener('message', e => {
+    const c = e.data && e.data.chrono;
+    if ((c === 'start' && !running) || (c === 'pause' && running)) $('start').click();
+    else if (c === 'lap' && running) $('lap').click();
+    else if (c === 'reset') $('reset').click();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); $('start').click(); }
+    else if (e.key === 'l' && running) $('lap').click();
+    else if (e.key === 'r') $('reset').click();
+  });
+</script>
+</body>
+</html>

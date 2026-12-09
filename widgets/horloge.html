@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #time { font-size: 44px; font-weight: 300; letter-spacing: 2px; color: #00e5ff; text-shadow: 0 0 10px rgba(0, 229, 255, .6); font-variant-numeric: tabular-nums; }
+  #sec { font-size: 20px; opacity: .7; }
+  #date { margin-top: 4px; text-transform: capitalize; opacity: .8; }
+</style>
+<div id="time"></div>
+<div id="date"></div>
+<script>
+  function tick() {
+    const d = new Date()
+    const [h, m, s] = d.toLocaleTimeString('fr-FR').split(':')
+    document.getElementById('time').innerHTML = `${h}:${m}<span id="sec">:${s}</span>`
+    document.getElementById('date').textContent = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  }
+  tick()
+  setInterval(tick, 1000)
+</script>

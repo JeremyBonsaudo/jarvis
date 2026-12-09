@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.css">
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/javascript/javascript.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/xml/xml.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/jsx/jsx.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/css/css.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/htmlmixed/htmlmixed.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/markdown/markdown.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/clike/clike.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/shell/shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/yaml/yaml.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/sql/sql.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/edit/matchbrackets.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/edit/closebrackets.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; gap: 6px; }
+  #head { display: flex; align-items: center; gap: 8px; }
+  #name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #00e5ff; }
+  #msg, #lang { font-size: 11px; opacity: .6; }
+  button { background: none; border: 1px solid rgba(0, 229, 255, .35); border-radius: 4px; color: #00e5ff; font: 12px 'Segoe UI', sans-serif; padding: 1px 8px; cursor: pointer; }
+  button:disabled { opacity: .3; cursor: default; }
+  #wrap { flex: 1; min-height: 0; border: 1px solid rgba(0, 229, 255, .2); border-radius: 4px; overflow: hidden; }
+  #wrap:focus-within { border-color: rgba(0, 229, 255, .5); }
+  /* HUD theme for CodeMirror */
+  .CodeMirror { height: 100%; background: rgba(0, 20, 30, .45); color: #c8f6ff; font: 12px/1.45 'Cascadia Code', Consolas, monospace; }
+  .CodeMirror-gutters { background: rgba(0, 20, 30, .6); border-right: 1px solid rgba(0, 229, 255, .15); }
+  .CodeMirror-linenumber { color: rgba(200, 246, 255, .35); }
+  .CodeMirror-cursor { border-left-color: #00e5ff; }
+  .CodeMirror-selected, .CodeMirror-focused .CodeMirror-selected { background: rgba(0, 229, 255, .2); }
+  .CodeMirror-matchingbracket { color: #fff !important; outline: 1px solid rgba(0, 229, 255, .6); }
+  /* own theme name so the light-background .cm-s-default colors never apply */
+  .cm-s-hud .cm-keyword { color: #d6a8ff; } .cm-s-hud .cm-def, .cm-s-hud .cm-variable-2 { color: #9cc4ff; }
+  .cm-s-hud .cm-variable-3, .cm-s-hud .cm-type { color: #ffd580; } .cm-s-hud .cm-builtin, .cm-s-hud .cm-qualifier { color: #ffd580; }
+  .cm-s-hud .cm-string, .cm-s-hud .cm-string-2 { color: #c8f0a0; } .cm-s-hud .cm-number, .cm-s-hud .cm-atom { color: #ffa680; }
+  .cm-s-hud .cm-comment { color: #8fb3c0; font-style: italic; } .cm-s-hud .cm-meta { color: #a8c8d4; }
+  .cm-s-hud .cm-property, .cm-s-hud .cm-attribute { color: #00e5ff; } .cm-s-hud .cm-tag { color: #ff8a95; }
+  .cm-s-hud .cm-operator, .cm-s-hud .cm-bracket { color: #9ae8ff; } .cm-s-hud .cm-header { color: #00e5ff; font-weight: bold; }
+  .cm-s-hud .cm-link { color: #9cc4ff; } .cm-s-hud .cm-quote { color: #c8f0a0; } .cm-s-hud .cm-hr { color: #8fb3c0; }
+  .cm-s-hud .cm-error { color: #ff6b6b; }
+</style>
+<div id="head">
+  <div id="name">Clique sur ✎ à côté d'un fichier dans l'arborescence</div>
+  <div id="lang"></div>
+  <div id="msg"></div>
+  <button id="save" disabled title="Ctrl+S">Sauver</button>
+</div>
+<div id="wrap"><textarea id="text"></textarea></div>
+<script>
+  // Lecture / écriture via Jarvis ({editOpen} / {editSave}), limitées au repo ouvert.
+  const $ = (id) => document.getElementById(id)
+  let path = null, crlf = false, dirty = false
+
+  // extension -> CodeMirror mode (coloration + indentation du langage)
+  const MODES = {
+    js: 'text/jsx', mjs: 'text/jsx', cjs: 'text/jsx', jsx: 'text/jsx',
+    ts: 'text/typescript', mts: 'text/typescript', cts: 'text/typescript', tsx: 'text/typescript-jsx',
+    json: 'application/json', css: 'text/css', scss: 'text/x-scss', less: 'text/x-less',
+    html: 'htmlmixed', htm: 'htmlmixed', xml: 'xml', svg: 'xml', md: 'markdown',
+    py: 'python', c: 'text/x-csrc', h: 'text/x-csrc', cpp: 'text/x-c++src', hpp: 'text/x-c++src', ino: 'text/x-c++src',
+    java: 'text/x-java', cs: 'text/x-csharp', kt: 'text/x-kotlin', sh: 'shell', bash: 'shell',
+    yml: 'yaml', yaml: 'yaml', sql: 'text/x-sql',
+  }
+
+  const save = () => {
+    if (!path || !dirty) return
+    const v = cm.getValue()
+    // CodeMirror normalise en \n : on remet \r\n pour qu'un fichier Windows garde ses fins de ligne
+    parent.postMessage({ editSave: { path, text: crlf ? v.replace(/\n/g, '\r\n') : v } }, '*')
+    $('msg').textContent = 'Sauvegarde…'
+  }
+
+  const cm = CodeMirror.fromTextArea($('text'), {
+    theme: 'hud', lineNumbers: true, readOnly: 'nocursor', indentUnit: 2, tabSize: 2, indentWithTabs: false,
+    matchBrackets: true, autoCloseBrackets: true,
+    extraKeys: {
+      'Ctrl-S': save, 'Cmd-S': save,
+      Tab: (c) => c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection(' '.repeat(c.getOption('indentUnit'))),
+      'Shift-Tab': (c) => c.indentSelection('subtract'),
+    },
+  })
+
+  const setDirty = (d) => {
+    dirty = d
+    $('save').disabled = !d
+    $('name').textContent = path ? (d ? '● ' : '') + path : $('name').textContent
+  }
+
+  addEventListener('message', (ev) => {
+    const d = ev.data
+    if (d?.editOpen) {
+      if (dirty && d.editOpen.path !== path) save() // switching files: keep the edits instead of dropping them
+      path = d.editOpen.path
+      crlf = d.editOpen.text.includes('\r\n')
+      const ext = path.split('.').pop().toLowerCase()
+      const mode = MODES[ext] || null
+      cm.setOption('mode', mode)
+      cm.setOption('indentUnit', ext === 'py' ? 4 : 2)
+      $('lang').textContent = mode ? ext : 'texte'
+      cm.setValue(d.editOpen.text)
+      cm.clearHistory()
+      cm.setOption('readOnly', false)
+      cm.scrollTo(0, 0)
+      $('msg').textContent = ''
+      setDirty(false)
+    }
+    if (d?.editSaved && d.editSaved === path) {
+      setDirty(false)
+      $('msg').textContent = 'Sauvé ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    }
+    if (d?.editError) $('msg').textContent = 'Erreur : ' + d.editError
+  })
+
+  // setValue fires 'change' too: only user edits (origin set) mark the file dirty
+  cm.on('change', (_, ch) => { if (ch.origin !== 'setValue' && !dirty) setDirty(true) })
+  $('save').onclick = save
+  addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save() }
+  })
+</script>

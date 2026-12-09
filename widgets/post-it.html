@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { padding: 8px; box-sizing: border-box; }
+  #add { background: transparent; color: #00e5ff; border: 1px solid #00e5ff; border-radius: 3px; padding: 3px 10px; cursor: pointer; font: inherit; }
+  #add:hover { background: rgba(0, 229, 255, .15); }
+  #notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; }
+  .note { position: relative; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); box-shadow: 0 0 6px color-mix(in srgb, var(--c) 40%, transparent); border-radius: 3px; }
+  .note textarea { width: 100%; height: 110px; box-sizing: border-box; background: transparent; color: #c8f6ff; border: 0; outline: 0; resize: vertical; padding: 18px 8px 6px; font: inherit; }
+  .bar { position: absolute; top: 2px; right: 4px; left: 6px; display: flex; gap: 4px; align-items: center; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; cursor: pointer; opacity: .5; }
+  .dot:hover { opacity: 1; }
+  .del { margin-left: auto; cursor: pointer; color: #c8f6ff; opacity: .5; background: none; border: 0; font-size: 14px; padding: 0; }
+  .del:hover { opacity: 1; color: #ff5c7a; }
+  #empty { opacity: .5; margin-top: 10px; }
+</style>
+<button id="add">+ Post-it</button>
+<div id="notes"></div>
+<div id="empty">Aucun post-it.</div>
+<script>
+  const COLORS = ['#00e5ff', '#ffd23f', '#7cff6b', '#ff5cc8']
+  let notes = []
+  let timer
+
+  // Saved by Jarvis (iframe has no storage of its own).
+  const save = () => { clearTimeout(timer); timer = setTimeout(() => parent.postMessage({ store: notes }, '*'), 300) }
+
+  function render() {
+    const box = document.getElementById('notes')
+    box.innerHTML = ''
+    document.getElementById('empty').hidden = notes.length > 0
+    for (const n of notes) {
+      const el = document.createElement('div')
+      el.className = 'note'
+      el.style.setProperty('--c', n.color)
+      const bar = document.createElement('div')
+      bar.className = 'bar'
+      for (const c of COLORS) {
+        const d = document.createElement('span')
+        d.className = 'dot'
+        d.style.background = c
+        d.onclick = () => { n.color = c; save(); render() }
+        bar.append(d)
+      }
+      const del = document.createElement('button')
+      del.className = 'del'
+      del.textContent = '×'
+      del.title = 'Supprimer'
+      del.onclick = () => { notes = notes.filter((x) => x !== n); save(); render() }
+      bar.append(del)
+      const ta = document.createElement('textarea')
+      ta.value = n.text
+      ta.placeholder = 'Note…'
+      ta.oninput = () => { n.text = ta.value; save() }
+      el.append(bar, ta)
+      box.append(el)
+    }
+  }
+
+  document.getElementById('add').onclick = () => {
+    notes.push({ text: '', color: COLORS[notes.length % COLORS.length] })
+    save()
+    render()
+    document.querySelector('.note:last-child textarea').focus()
+  }
+
+  addEventListener('message', (ev) => {
+    if (ev.source === parent && ev.data && 'stored' in ev.data) {
+      notes = Array.isArray(ev.data.stored) ? ev.data.stored : []
+      render()
+    }
+  })
+  render()
+  parent.postMessage({ load: true }, '*')
+</script>

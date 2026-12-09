@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; gap: 8px; overflow: auto; }
+  #head { display: flex; justify-content: space-between; align-items: center; }
+  #title { text-transform: uppercase; letter-spacing: 2px; font-size: 11px; opacity: .7; }
+  button { background: transparent; color: #c8f6ff; border: 1px solid rgba(0, 229, 255, .3); border-radius: 4px; padding: 2px 8px; font: inherit; font-size: 11px; cursor: pointer; }
+  button:hover { border-color: #00e5ff; color: #00e5ff; }
+  .lamp { border: 1px solid rgba(0, 229, 255, .18); border-radius: 6px; padding: 6px 8px; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; }
+  .lamp.off-line { opacity: .4; }
+  .name { font-size: 13px; }
+  .pw { width: 44px; height: 22px; border-radius: 11px; padding: 0; position: relative; }
+  .pw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #c8f6ff; opacity: .5; transition: left .15s; }
+  .pw.on { border-color: #00e5ff; box-shadow: 0 0 8px rgba(0, 229, 255, .5); }
+  .pw.on::after { left: 25px; background: #00e5ff; opacity: 1; }
+  label { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 11px; opacity: .8; }
+  label span { width: 14px; text-align: center; }
+  input[type=range] { flex: 1; accent-color: #00e5ff; }
+  input.ct { accent-color: #ffc46b; }
+  .msg { font-size: 11px; opacity: .55; }
+</style>
+<div id="head">
+  <div id="title">Chambre · Hue</div>
+  <div><button id="allOn">Tout allumer</button> <button id="allOff">Tout éteindre</button></div>
+</div>
+<div id="list"><div class="msg">Connexion Bluetooth…</div></div>
+<script>
+  // Les ampoules passent par Jarvis ({hue: true} / {hueCmd}) : l'iframe sandbox n'a pas accès au Bluetooth.
+  const $ = (id) => document.getElementById(id)
+  const send = (hueCmd) => parent.postMessage({ hueCmd }, '*')
+  let lights = []
+  const throttle = {}
+  // Max 1 écriture BLE toutes les 150 ms par curseur, la dernière valeur part toujours.
+  function slide(key, cmd) {
+    clearTimeout(throttle[key]?.t)
+    const now = Date.now()
+    if (!throttle[key] || now - throttle[key].at > 150) { throttle[key] = { at: now }; return send(cmd) }
+    throttle[key].t = setTimeout(() => { throttle[key].at = Date.now(); send(cmd) }, 150)
+  }
+
+  function render() {
+    const list = $('list')
+    if (!lights.length) return
+    for (const l of lights) {
+      let el = document.getElementById(l.addr)
+      if (!el) {
+        el = document.createElement('div')
+        el.className = 'lamp'
+        el.id = l.addr
+        el.innerHTML = `<div class="name"></div><button class="pw" title="Allumer / éteindre"></button>
+          <label title="Luminosité"><span>☀</span><input class="bri" type="range" min="1" max="254"></label>
+          <label title="Blanc froid ↔ chaud"><span>K</span><input class="ct" type="range" min="153" max="454"></label>`
+        // lights est remplacé à chaque poll : relire l'ampoule courante, pas celle du premier rendu.
+        el.querySelector('.pw').onclick = () => { const c = lights.find((x) => x.addr === l.addr); c.on = !c.on; send({ addr: c.addr, on: c.on }); render() }
+        el.querySelector('.bri').oninput = (e) => slide(l.addr + 'b', { addr: l.addr, bri: +e.target.value })
+        el.querySelector('.ct').oninput = (e) => slide(l.addr + 'c', { addr: l.addr, ct: +e.target.value })
+        list.querySelector('.msg')?.remove()
+        list.appendChild(el)
+      }
+      el.classList.toggle('off-line', !l.ok)
+      el.querySelector('.name').textContent = l.name + (l.ok ? '' : ' · hors ligne')
+      el.querySelector('.pw').classList.toggle('on', l.on)
+      // Ne pas écraser un curseur en cours de glissement.
+      for (const [cls, v] of [['bri', l.bri], ['ct', l.ct]]) {
+        const inp = el.querySelector('.' + cls)
+        if (document.activeElement !== inp) inp.value = v
+      }
+    }
+  }
+
+  $('allOn').onclick = () => { send({ addr: 'all', on: true }); lights.forEach((l) => l.ok && (l.on = true)); render() }
+  $('allOff').onclick = () => { send({ addr: 'all', on: false }); lights.forEach((l) => l.ok && (l.on = false)); render() }
+  addEventListener('message', (ev) => {
+    if ('hue' in ev.data && ev.data.hue) { lights = ev.data.hue.lights; render() }
+  })
+  const poll = () => parent.postMessage({ hue: true }, '*')
+  poll()
+  setInterval(poll, 1000)
+</script>

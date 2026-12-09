@@ -1,0 +1,91 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font-family: 'Segoe UI', sans-serif; overflow: hidden; }
+  .wrap { display: flex; align-items: center; gap: 14px; height: 100%; padding: 12px; box-sizing: border-box; }
+  .art {
+    flex: none; height: min(100%, 160px); aspect-ratio: 1; border: 1px solid rgba(0, 229, 255, 0.4);
+    background: rgba(0, 229, 255, 0.06) center / cover no-repeat; box-shadow: 0 0 14px rgba(0, 229, 255, 0.25);
+  }
+  .info { min-width: 0; flex: 1; }
+  .title { font-size: 17px; font-weight: 600; color: #fff; text-shadow: 0 0 8px rgba(0, 229, 255, 0.6); }
+  .artist { font-size: 14px; color: #00e5ff; margin-top: 2px; }
+  .album { font-size: 12px; opacity: 0.6; margin-top: 2px; }
+  .title, .artist, .album { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .state { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.8; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+  .bars i { width: 3px; height: 30%; background: #00e5ff; }
+  .playing .bars i { animation: eq 0.9s ease-in-out infinite alternate; }
+  .bars i:nth-child(2) { animation-delay: -0.3s !important; }
+  .bars i:nth-child(3) { animation-delay: -0.6s !important; }
+  .bars i:nth-child(4) { animation-delay: -0.15s !important; }
+  @keyframes eq { from { height: 20%; } to { height: 100%; } }
+  .empty { opacity: 0.6; font-size: 13px; }
+  .ctrl { display: flex; gap: 8px; margin-top: 10px; }
+  .ctrl button {
+    width: 32px; height: 32px; padding: 0; border: 1px solid rgba(0, 229, 255, 0.4); border-radius: 50%;
+    background: rgba(0, 229, 255, 0.06); color: #00e5ff; font-size: 13px; cursor: pointer;
+  }
+  .ctrl button:hover { background: rgba(0, 229, 255, 0.2); box-shadow: 0 0 10px rgba(0, 229, 255, 0.4); }</style>
+</head>
+<body>
+<div class="wrap" id="w">
+  <div class="art" id="art"></div>
+  <div class="info">
+    <div class="title" id="title">…</div>
+    <div class="artist" id="artist"></div>
+    <div class="album" id="album"></div>
+    <div class="state"><span class="bars"><i></i><i></i><i></i><i></i></span><span id="state"></span></div>
+    <div class="ctrl">
+      <button data-cmd="prev" title="Précédent" aria-label="Précédent">&#9198;&#xFE0E;</button>
+      <button data-cmd="toggle" id="toggle" title="Lecture / pause" aria-label="Lecture / pause">&#9654;&#xFE0E;</button>
+      <button data-cmd="next" title="Suivant" aria-label="Suivant">&#9197;&#xFE0E;</button>    </div>
+  </div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id)
+  let art = null
+
+  addEventListener('message', (ev) => {
+    if (!ev.data || typeof ev.data !== 'object' || !('media' in ev.data)) return
+    const m = ev.data.media
+    $('w').classList.toggle('playing', !!m?.playing)
+    $('toggle').innerHTML = m?.playing ? '&#9208;&#xFE0E;' : '&#9654;&#xFE0E;'
+    if (!m) {
+      $('title').textContent = 'Rien en cours'
+      $('artist').textContent = ''
+      $('album').textContent = 'Lance Spotify (app de bureau)'
+      $('state').textContent = ''
+      $('art').style.backgroundImage = ''
+      art = null
+      return
+    }
+    $('title').textContent = m.title
+    $('artist').textContent = m.artist
+    $('album').textContent = m.album
+    $('state').textContent = m.playing ? 'En lecture' : 'En pause'
+    if (m.art !== art) {
+      art = m.art
+      $('art').style.backgroundImage = art ? `url("${art}")` : ''
+    }
+  })
+
+  const ask = () => parent.postMessage({ media: true }, '*')
+  ask()
+  document.querySelectorAll('[data-cmd]').forEach((b) => b.onclick = () => {
+    parent.postMessage({ mediaCmd: b.dataset.cmd }, '*')
+    if (b.dataset.cmd === 'toggle') {
+      // Show the new state right away; the next answer from Jarvis confirms it.
+      const playing = $('w').classList.toggle('playing')
+      $('toggle').innerHTML = playing ? '&#9208;&#xFE0E;' : '&#9654;&#xFE0E;'
+      $('state').textContent = playing ? 'En lecture' : 'En pause'
+    }
+    setTimeout(ask, 400)
+    setTimeout(ask, 1000)
+  })
+  setInterval(ask, 1500)
+</script>
+</body>
+</html>

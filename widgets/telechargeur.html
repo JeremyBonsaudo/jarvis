@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; gap: 6px; }
+  #name { text-transform: uppercase; letter-spacing: 2px; font-size: 11px; opacity: .7; }
+  #bar { display: flex; gap: 6px; }
+  input { flex: 1; min-width: 0; background: rgba(0, 229, 255, .05); color: #c8f6ff; border: 1px solid rgba(0, 229, 255, .25); border-radius: 4px; padding: 4px 6px; font: inherit; outline: none; }
+  input:focus { border-color: #00e5ff; }
+  button { background: transparent; color: #00e5ff; border: 1px solid rgba(0, 229, 255, .4); border-radius: 4px; padding: 2px 10px; font: inherit; font-size: 11px; cursor: pointer; }
+  button:hover { box-shadow: 0 0 6px rgba(0, 229, 255, .4); }
+  ul { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+  li { padding: 3px 0; border-bottom: 1px solid rgba(0, 229, 255, .1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wait { opacity: .6; }
+  .ok { color: #3dffa8; }
+  .err { color: #ff5c7a; white-space: normal; }
+</style>
+<div id="name">Téléchargeur · vidéo / musique</div>
+<div id="bar">
+  <input id="url" placeholder="Colle un lien (YouTube, TikTok, Instagram…)" aria-label="Lien">
+  <button value="video">MP4</button><button value="audio">MP3</button>
+</div>
+<ul id="jobs"></ul>
+<script>
+  // Le téléchargement passe par Jarvis ({dl}) : yt-dlp tourne côté Electron, fichiers dans Téléchargements.
+  const $ = (id) => document.getElementById(id)
+  const jobs = {}
+  let next = 0
+  // Pas de <form> : l'iframe sandbox n'a pas allow-forms, le submit n'est jamais émis.
+  const start = (audio) => {
+    const url = $('url').value.trim()
+    if (!url) return
+    const id = next++
+    const li = document.createElement('li')
+    li.className = 'wait'
+    li.textContent = `⏳ ${audio ? 'MP3' : 'MP4'} · ${url}`
+    $('jobs').prepend(li)
+    jobs[id] = li
+    parent.postMessage({ dl: { id, url, audio } }, '*')
+    $('url').value = ''
+  }
+  document.querySelectorAll('#bar button').forEach((b) => (b.onclick = () => start(b.value === 'audio')))
+  $('url').addEventListener('keydown', (e) => e.key === 'Enter' && start(false))
+  addEventListener('message', (ev) => {
+    const d = ev.data?.dlDone || ev.data?.dlError
+    const li = d && jobs[d.id]
+    if (!li) return
+    li.className = ev.data.dlDone ? 'ok' : 'err'
+    li.textContent = ev.data.dlDone ? `✔ ${d.name}` : `✖ ${d.message}`
+    li.title = li.textContent
+  })
+</script>

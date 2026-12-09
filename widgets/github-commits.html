@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  h1 { margin: 0; font-size: 14px; font-weight: 600; color: #00e5ff; text-shadow: 0 0 8px rgba(0, 229, 255, .5); letter-spacing: 1px; }
+  #status { font-size: 11px; opacity: .6; }
+  ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  li { padding: 6px 0 6px 10px; border-left: 2px solid rgba(0, 229, 255, .35); margin-left: 4px; position: relative; }
+  li::before { content: ''; position: absolute; left: -5px; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: #00e5ff; box-shadow: 0 0 6px #00e5ff; }
+  .msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { font-size: 11px; opacity: .65; margin-top: 2px; }
+  .sha { font-family: Consolas, monospace; color: #00e5ff; }
+  .error { color: #ff8a8a; }
+</style>
+<header><h1 id="title">⎇ aucun repo</h1><span id="status"></span></header>
+<ul id="list"></ul>
+<script>
+  // Les commits passent par Jarvis ({github: {repo, branch}}) : le token GitHub reste dans le .env.
+  // Repo GitHub du repo ouvert dans Jarvis, envoyé par le parent : {repo: "owner/name" | null}.
+  let REPO = null
+  let BRANCH = null // branche checkout locale (sha court si détaché), envoyée avec repo
+  const list = document.getElementById('list')
+  const status = document.getElementById('status')
+
+  function ago(date) {
+    const s = (Date.now() - new Date(date)) / 1000
+    if (s < 3600) return `il y a ${Math.max(1, Math.round(s / 60))} min`
+    if (s < 86400) return `il y a ${Math.round(s / 3600)} h`
+    return `il y a ${Math.round(s / 86400)} j`
+  }
+
+  function showError(text) {
+    list.innerHTML = ''
+    const li = document.createElement('li')
+    li.className = 'error'
+    li.textContent = text
+    list.append(li)
+  }
+
+  function load() {
+    if (!REPO) {
+      list.innerHTML = ''
+      status.textContent = ''
+      return
+    }
+    parent.postMessage({ github: { repo: REPO, branch: BRANCH } }, '*')
+  }
+
+  addEventListener('message', (ev) => {
+    if (ev.data?.githubError) return showError(ev.data.githubError)
+    const r = ev.data?.github
+    if (!r || r.repo !== REPO || r.branch !== BRANCH) return // repo ou branche changé entre-temps
+    list.innerHTML = ''
+    for (const c of r.commits) {
+      const li = document.createElement('li')
+      const msg = document.createElement('div')
+      msg.className = 'msg'
+      msg.textContent = c.message.split('\n')[0]
+      msg.title = c.message
+      const meta = document.createElement('div')
+      meta.className = 'meta'
+      const sha = document.createElement('span')
+      sha.className = 'sha'
+      sha.textContent = c.sha.slice(0, 7)
+      meta.append(sha, ` · ${c.author} · ${ago(c.date)}`)
+      li.append(msg, meta)
+      list.append(li)
+    }
+    // Branche pas encore poussée : Jarvis est retombé sur la branche par défaut.
+    status.textContent = (r.unpushed ? 'non poussée · ' : '') + `màj ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+  })
+
+  addEventListener('message', (ev) => {
+    const repo = ev.data?.repo
+    const branch = ev.data?.branch ?? null
+    if (repo === undefined || (repo === REPO && branch === BRANCH)) return
+    REPO = repo
+    BRANCH = branch
+    document.getElementById('title').textContent =
+      '⎇ ' + (REPO ? REPO.split('/')[1] + (BRANCH ? ' · ' + BRANCH : '') : 'aucun repo')
+    load()
+  })
+  setInterval(load, 60000)
+</script>
