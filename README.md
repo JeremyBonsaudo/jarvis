@@ -1,128 +1,206 @@
 # Jarvis
 
-Cockpit de dev Electron + React (Vite) pour Windows : terminal Claude Code, arborescence du repo, preview, commandes vocales et widgets HTML perso.
+> Cockpit de développement pour Windows : un terminal Claude Code, l'arborescence du repo, une preview et des widgets HTML, pilotables à la voix.
 
-## Installation sur un nouveau PC
+![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-Prérequis :
+Jarvis réunit au même endroit ce qu'on garde ouvert en codant : Claude Code, le repo, la preview de l'app et des petits outils (agenda, musique, météo, commits…). On le commande au clavier ou en disant « Jarvis ».
 
-- Windows 10/11 (PowerShell 5.1, Windows Media Session, `taskkill` sont utilisés directement).
-- Node.js + npm.
-- [Claude Code](https://claude.com/claude-code) installé et accessible via la commande `claude` dans le PATH, puis connecté (`claude` une fois, login).
+## Sommaire
 
-Lancement :
+- [Fonctionnalités](#fonctionnalités)
+- [Démarrage rapide](#démarrage-rapide)
+- [Configuration](#configuration)
+- [Modules optionnels](#modules-optionnels)
+- [Widgets](#widgets)
+- [Architecture](#architecture)
+- [Développement](#développement)
+- [Compiler un .exe](#compiler-un-exe)
+- [Sécurité et données locales](#sécurité-et-données-locales)
+- [Licence](#licence)
 
+## Fonctionnalités
+
+- **Terminal Claude Code** intégré (xterm + node-pty), ouvert sur le dernier repo utilisé.
+- **Arborescence du repo** mise à jour en direct (création, suppression, renommage).
+- **Preview** de l'app en cours de dev, avec gestionnaire de mots de passe local chiffré (DPAPI).
+- **Commandes vocales** : mot d'activation « Jarvis » (openWakeWord), transcription locale (whisper.cpp, GPU ou CPU). Les commandes simples (musique, projet, widgets) sont exécutées sans passer par Claude.
+- **Widgets HTML** autonomes, que Claude peut créer, ouvrir et fermer lui-même.
+- **Secrets hors du renderer** : les appels qui demandent une clé (GitHub, eBay, Google Agenda) passent par le process principal Electron.
+
+## Démarrage rapide
+
+**Prérequis**
+
+- Windows 10 ou 11
+- [Node.js](https://nodejs.org) 22 ou plus récent
+- [Claude Code](https://claude.com/claude-code), accessible via `claude` dans le `PATH` et connecté (lancer `claude` une fois)
+
+**Installation**
+
+```powershell
+git clone https://github.com/JeremyBonsaudo/jarvis.git
+cd jarvis
+copy .env.example .env
+.\dev.cmd
 ```
-dev.cmd
-```
 
-ou `npm install` puis `npm run dev`. Vite écoute sur le port **5174** (doit être libre).
+`dev.cmd` installe les dépendances si besoin, puis lance Vite et Electron. Vite écoute sur le port **5174**, qui doit être libre.
 
-Tests : `npm test`. Typecheck : `npm run typecheck`.
+## Configuration
 
-## Variables d'environnement
+Les secrets vont dans `.env`, à la racine (non versionné). Partir de [`.env.example`](.env.example).
 
-Les secrets sont dans `.env` à la racine de Jarvis (non versionné). Copier `.env.example` en `.env` et remplir :
-
-| Variable | Widget |
-|---|---|
-| `GCAL_ICS_URL` | Agenda (adresse iCal privée Google) |
-| `EBAY_APP_ID`, `EBAY_CERT_ID` | eBay |
-| `GITHUB_TOKEN` | Commits GitHub |
-
-Ils sont lus par `electron/main.cjs` et ne sont jamais envoyés aux widgets. Jarvis transmet aussi l'environnement du shell (`process.env`) aux processus qu'il lance :
-
-| Variable | Où | Rôle |
+| Variable | Utilisée par | Comment l'obtenir |
 |---|---|---|
-| `PATH` | terminal Claude, terminal PC, lancement de projet | Doit contenir `claude`, `npm`, `node`, `powershell.exe`. |
-| `PYTHONIOENCODING` | `electron/main.cjs` (forcée à `utf-8`) | Posée automatiquement pour `voice.py`, rien à configurer. |
+| `GITHUB_TOKEN` | Widget Commits GitHub | Token *fine-grained*, permission `Contents: read` sur les repos voulus |
+| `GCAL_ICS_URL` | Widget Agenda | Google Agenda > Paramètres de l'agenda > *Adresse secrète au format iCal* |
+| `EBAY_APP_ID`, `EBAY_CERT_ID` | Widget eBay | [eBay Developers](https://developer.ebay.com), clés *Production* (préfixe `SBX-` = sandbox) |
 
-`.env` ne doit jamais être commité ni partagé (déjà dans `.gitignore`).
+Toutes sont facultatives : un widget sans sa clé affiche une erreur, le reste fonctionne.
 
-## Fonctionnalités qui demandent une configuration
+Réglages codés en dur, à adapter :
 
-### 1. Terminal Claude Code (widget `terminal`)
+| Réglage | Fichier |
+|---|---|
+| Ville de la météo (coordonnées) | `widgets/meteo.html`, constante `URL_API` |
+| URL de preview par défaut (`http://localhost:5173`) | `src/App.tsx` |
+| Adresses MAC des ampoules Hue | `electron/hue.py`, constante `BULBS` |
 
-- Nécessite `claude` dans le PATH et un compte connecté sur ce PC.
-- Le dernier repo ouvert est mémorisé dans `%APPDATA%\jarvis\last-repo.txt` (userData Electron). Ignoré si le dossier n'existe plus.
+## Modules optionnels
 
-### 2. Conso Claude (`widgets/conso-claude.html`)
+Ils sont hors npm. Sans eux, Jarvis démarre normalement et la fonction correspondante reste inactive.
 
-- Lit le jeton OAuth dans `~/.claude/.credentials.json` (créé par le login Claude Code) et appelle `https://api.anthropic.com/api/oauth/usage`.
-- Rien à configurer si Claude Code est connecté. Endpoint non documenté : peut casser sans prévenir.
+### Commandes vocales
 
-### 3. Commandes vocales (orb Jarvis)
+**1. Écoute du micro** : un venv Python, placé hors du repo (pip casse sur les chemins longs Windows).
 
-Deux morceaux, tous deux hors npm.
-
-**a. Écoute micro : venv Python**
-
-- Emplacement attendu (fixe) : `%USERPROFILE%\.jarvis\voice-env\Scripts\python.exe`. Hors du repo car pip casse sur les chemins longs Windows.
-- Paquets : `openwakeword`, `sounddevice`, `numpy`.
-
-```
-python -m venv %USERPROFILE%\.jarvis\voice-env
-%USERPROFILE%\.jarvis\voice-env\Scripts\pip install openwakeword sounddevice numpy
+```powershell
+python -m venv $env:USERPROFILE\.jarvis\voice-env
+& $env:USERPROFILE\.jarvis\voice-env\Scripts\pip install openwakeword sounddevice numpy
 ```
 
-- Micro (optionnel) : `%USERPROFILE%\.jarvis\voice.json`, par ex. `{"mic": "Tonor"}`. La valeur est une sous-chaîne du nom du périphérique. Sans ce fichier, ou si le micro n'est pas trouvé, Jarvis prend l'entrée Windows par défaut.
-- Test sans micro : `python electron\voice.py --file un-wav-16k-mono.wav`.
+Pour choisir le micro, créer `%USERPROFILE%\.jarvis\voice.json`, par exemple `{"mic": "Tonor"}`. La valeur est une partie du nom du périphérique. Par défaut, Jarvis utilise l'entrée Windows par défaut.
 
-**b. Transcription : whisper.cpp (build b5454)**
+Test sans micro : `python electron\voice.py --file exemple-16k-mono.wav`.
 
-Fichiers binaires à copier à la main (non versionnés, lourds). Jarvis essaie dans cet ordre :
+**2. Transcription** : [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (build b5454), à copier à la main. Jarvis essaie dans cet ordre :
 
 | Build | Exécutable | Modèle |
 |---|---|---|
 | GPU (CUDA 12.4) | `whisper-cuda\Release\whisper-server.exe` | `whisper\ggml-large-v3-turbo.bin` |
-| CPU (secours) | `whisper\bin\Release\whisper-server.exe` | `whisper\ggml-small.bin` |
+| CPU | `whisper\bin\Release\whisper-server.exe` | `whisper\ggml-small.bin` |
 
-- Le build CUDA demande une carte NVIDIA et CUDA 12.4. Sans GPU, seul le build CPU suffit.
-- Le serveur écoute sur `127.0.0.1:8178` (port à garder libre).
-- Sans aucun build, la voix ne fait rien (pas d'erreur bloquante).
+Le serveur écoute sur `127.0.0.1:8178`. Le build GPU demande une carte NVIDIA.
 
-### 4. Spotify (`widgets/spotify.html` + commandes vocales musique)
+### Spotify
 
-- Passe par la session média Windows (`electron/media.ps1`). Il faut l'app Spotify desktop ouverte. Aucune clé API.
-- PowerShell doit pouvoir lancer le script (`-ExecutionPolicy Bypass` est déjà passé).
+Passe par la session média Windows (`electron/media.ps1`), sans clé API. L'application Spotify desktop doit être ouverte.
 
-### 5. Commits GitHub (`widgets/github-commits.html`)
+### Ampoules Philips Hue (Bluetooth, sans pont)
 
-- Le jeton est lu dans `GITHUB_TOKEN` du `.env` ; l'appel GitHub passe par `main.cjs`.
-- Sur un autre PC : créer un fine-grained token GitHub (lecture `Contents` sur les repos voulus) et le mettre dans `GITHUB_TOKEN`.
-- Le repo affiché vient du remote `origin` du repo ouvert (doit être sur github.com).
+```powershell
+pip install bleak
+```
 
-> **Ne jamais donner ton `.env`.** Il contient ton jeton GitHub, tes clés eBay et ton agenda privé.
+Renseigner les adresses MAC des ampoules dans `electron/hue.py`.
 
-### 6. Météo (`widgets/meteo.html`)
+### Téléchargeur vidéo / audio
 
-- Coordonnées codées en dur dans `URL_API` (`latitude=48.8566&longitude=2.3522`, `Europe/Paris`). À changer pour une autre ville. API Open-Meteo, sans clé.
+Demande `yt-dlp` (`pip install yt-dlp`) et `ffmpeg` dans le `PATH`. Les fichiers vont dans le dossier Téléchargements.
 
-### 7. Preview
+## Widgets
 
-- URL par défaut `http://localhost:5173` (`src/App.tsx`). Modifiable dans le widget. Adapter si les projets tournent sur un autre port.
+Un widget est un fichier `.html` autonome dans `widgets/`. Il tourne dans une iframe sandbox et communique avec Jarvis par `postMessage`. Une modification du fichier recharge uniquement ce widget.
 
-### 8. Lancer le projet (`widgets/lancer-projet.html`)
+| Widget | Rôle | Configuration |
+|---|---|---|
+| `agenda` | Agenda Google des 7 prochains jours | `GCAL_ICS_URL` |
+| `browser` | Mini-navigateur | — |
+| `chronometre` | Chronomètre | — |
+| `conso-claude` | Limites du plan Claude (session 5 h, semaine) | Claude Code connecté |
+| `ebay` | Recherche eBay.fr, vendeurs en Europe | `EBAY_APP_ID`, `EBAY_CERT_ID` |
+| `editor` | Éditeur de code (CodeMirror) | — |
+| `github-commits` | Derniers commits du repo ouvert | `GITHUB_TOKEN` |
+| `horloge` | Horloge | — |
+| `lampes` | Ampoules Hue | module Hue |
+| `lancer-projet` | Lance `npm run dev` / `start` du repo ouvert | — |
+| `meteo` | Météo sur 5 jours (Open-Meteo) | ville dans le fichier |
+| `pcb-dash` | Viewer 3D d'une carte électronique | — |
+| `post-it` | Notes | — |
+| `sp500` | Cours du S&P 500 (Cboe) | — |
+| `spotify` | Lecture en cours et contrôles | Spotify desktop |
+| `telechargeur` | Téléchargement vidéo / audio | `yt-dlp`, `ffmpeg` |
+| `terminal-pc` | Terminal PowerShell | — |
+| `viewer-3d` | Viewer de modèles 3D | — |
 
-- Lance `npm run dev` (ou `start`) à la racine du repo ouvert, sinon dans chaque sous-dossier direct qui en a un. Rien à configurer, mais `npm` doit être dans le PATH.
+Les widgets qui chargent des bibliothèques par CDN (three.js, CodeMirror) demandent une connexion Internet.
 
-### Sans configuration
+**Créer un widget** : demander à Claude dans le terminal Jarvis (« crée un widget qui… »), ou déposer un fichier `.html` dans `widgets/`.
 
-Horloge, chronomètre, post-it, S&P 500 (Cboe, sans clé), navigateur, terminal PC, viewers 3D (three.js via CDN, donc Internet requis).
+## Architecture
 
-## Données locales par machine
+```
+electron/        Process principal (Node)
+  main.cjs         Fenêtre, IPC, terminal, secrets, appels API
+  preload.cjs      API exposée au renderer (window.jarvis)
+  intents.cjs      Commandes vocales traitées sans Claude
+  whisper.cjs      Pilotage de whisper-server
+  voice.py         Mot d'activation + découpage des phrases
+  hue.py           Ampoules Hue en Bluetooth
+  media.ps1        Session média Windows (Spotify)
+src/             Renderer React (layout, orb, conteneur de widgets)
+widgets/         Widgets HTML autonomes
+test/            Tests unitaires (node:test)
+```
 
-Non transférées en copiant le dossier :
+Les widgets n'ont ni accès réseau privilégié ni secrets. Ils envoient une demande au renderer (par exemple `{ github: { repo, branch } }`), qui la transmet au process principal par IPC. Le process principal fait l'appel avec la clé du `.env` et renvoie seulement le résultat.
 
-- Disposition, widgets ouverts/réduits, contenu des widgets (post-it…) : `localStorage` d'Electron.
-- `%APPDATA%\jarvis\last-repo.txt`.
-- `%USERPROFILE%\.jarvis\` (venv voix, `voice.json`).
-- `~/.claude/` (login Claude Code).
+## Développement
 
-## Checklist pour donner Jarvis
+| Commande | Effet |
+|---|---|
+| `npm run dev` | Vite + Electron avec rechargement à chaud |
+| `npm test` | Tests unitaires |
+| `npm run typecheck` | Vérification TypeScript |
+| `npm run dist` | Build de production et installeur Windows (voir ci-dessous) |
 
-1. Ne pas copier `.env` (le destinataire part de `.env.example`).
-2. Ne pas copier `node_modules` (refait par `dev.cmd`).
-3. Copier `whisper/` et `whisper-cuda/` si la voix doit marcher (ou les retélécharger).
-4. Vérifier que `.env` n'est pas dans le lot.
-5. Côté destinataire : Node, Claude Code connecté, venv voix, météo et `.env` à ses valeurs.
+## Compiler un .exe
+
+```powershell
+npm run dist
+```
+
+Produit `release\Jarvis Setup 0.1.0.exe`, un installeur NSIS d'environ 120 Mo (`release\win-unpacked\Jarvis.exe` est la version sans installation). Le premier build télécharge Electron et NSIS.
+
+**Différences avec le mode dev.** L'app installée est en lecture seule, ses données sont donc dans `%APPDATA%\Jarvis\` :
+
+| Élément | Mode dev | Version installée |
+|---|---|---|
+| `.env` | racine du repo | `%APPDATA%\Jarvis\.env` |
+| Widgets | `widgets\` du repo | `%APPDATA%\Jarvis\widgets\`, copiés au premier lancement |
+| whisper.cpp | `whisper\`, `whisper-cuda\` du repo | `%APPDATA%\Jarvis\whisper\`, `%APPDATA%\Jarvis\whisper-cuda\` |
+
+Les widgets fournis ne sont copiés que si `%APPDATA%\Jarvis\widgets\` n'existe pas : une mise à jour de Jarvis n'écrase pas tes widgets. Pour récupérer les nouvelles versions, supprimer ce dossier.
+
+L'exécutable n'est pas signé : Windows SmartScreen affiche un avertissement au premier lancement (*Informations complémentaires > Exécuter quand même*). L'icône est celle d'Electron par défaut.
+
+## Sécurité et données locales
+
+- Ne jamais commiter ni partager `.env`.
+- Les mots de passe de la preview sont chiffrés avec `safeStorage` (DPAPI) et restent dans le process principal.
+- Le widget `conso-claude` lit le jeton OAuth de Claude Code (`~/.claude/.credentials.json`) et appelle un endpoint non documenté, qui peut changer sans préavis.
+
+Données propres à chaque machine (non copiées avec le dossier) :
+
+- Disposition et contenu des widgets : `localStorage` d'Electron
+- Dernier repo ouvert, mots de passe de la preview : `%APPDATA%\jarvis\`
+- Venv voix et `voice.json` : `%USERPROFILE%\.jarvis\`
+
+## Licence
+
+[MIT](LICENSE) © JeremyBonsaudo

@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "concurrently -k -n vite,electron \"vite\" \"wait-on http://localhost:5174 && electron .\"",
     "test": "node --test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "dist": "vite build && electron-builder --win"
   },
   "dependencies": {
     "@fontsource/orbitron": "^5.3.0",
@@ -23,9 +25,45 @@
     "@vitejs/plugin-react": "^6.1.2",
     "concurrently": "^10.0.6",
     "electron": "^45.1.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "wait-on": "^9.5.1"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "description": "Cockpit de dev Electron + React pour Windows : terminal Claude Code, commandes vocales et widgets HTML.",
+  "author": "JeremyBonsaudo",
+  "build": {
+    "appId": "com.jeremybonsaudo.jarvis",
+    "productName": "Jarvis",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "electron/*.py",
+      "electron/*.ps1"
+    ],
+    "extraResources": [
+      {
+        "from": "widgets",
+        "to": "widgets",
+        "filter": [
+          "*.html"
+        ]
+      }
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
 }

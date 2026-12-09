@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, webContents, safeStorage, shell: eS
 const path = require('node:path')
 const os = require('node:os')
 const fs = require('node:fs/promises')
-const { watch } = require('node:fs')
+const { watch, existsSync, cpSync } = require('node:fs')
 const pty = require('@lydell/node-pty')
 const { spawn, spawnSync } = require('node:child_process')
 const readline = require('node:readline')
@@ -10,15 +10,20 @@ const { isInside, githubRepo } = require('./paths.cjs')
 const { parseUiCmds } = require('./uicmd.cjs')
 const { findDevScripts } = require('./projects.cjs')
 const { localIntent } = require('./intents.cjs')
+// Dev: the source folder. Packaged (.exe): %APPDATA%\jarvis, since app.asar is read-only and widgets/.env must stay editable.
+const JARVIS_DIR = app.isPackaged ? app.getPath('userData') : app.getAppPath()
+process.env.JARVIS_DATA = JARVIS_DIR // whisper.cjs looks for whisper/ and whisper-cuda/ here
+// Python and PowerShell can't read inside app.asar: their scripts are unpacked next to it (asarUnpack in package.json).
+const SCRIPTS_DIR = __dirname.replace('app.asar', 'app.asar.unpacked')
 const whisper = require('./whisper.cjs')
 const { agenda } = require('./gcal.cjs')
 const { transcribe, cleanTranscript, splitWake } = whisper
 
 const DEV_URL = 'http://localhost:5174'
 const IGNORED = new Set(['node_modules', '.git', 'dist', 'out', '.next'])
-const JARVIS_DIR = app.getAppPath()
-// shortcut: widgets live in the source folder (dev only), move to app.getPath('userData') when packaging.
 const WIDGETS_DIR = path.join(JARVIS_DIR, 'widgets')
+// First run of the .exe: copy the bundled widgets; from then on they are the user's to edit.
+if (app.isPackaged && !existsSync(WIDGETS_DIR)) cpSync(path.join(process.resourcesPath, 'widgets'), WIDGETS_DIR, { recursive: true })
 // Claude opens/closes widgets by writing "open <name>" / "close <name>" lines here; main consumes and deletes it.
 const UI_CMD_FILE = path.join(WIDGETS_DIR, '.ui-cmd')
 // Local secrets (GCAL_ICS_URL...), never sent to the renderer.
@@ -76,8 +81,8 @@ function createWindow() {
       toggleFullScreen()
     }
   })
-  // shortcut: dev server only, add a vite build + loadFile when packaging the app.
-  win.loadURL(DEV_URL)
+  if (app.isPackaged) win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
+  else win.loadURL(DEV_URL)
 }
 
 const psQuote = (s) => `'${s.replaceAll("'", "''")}'`
@@ -177,7 +182,7 @@ let media = null
 let mediaNow = null // { title, artist, album, playing, art } or null
 ipcMain.handle('media:now', () => {
   if (!media) {
-    media = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'media.ps1')], { windowsHide: true })
+    media = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(SCRIPTS_DIR, 'media.ps1')], { windowsHide: true })
     readline.createInterface({ input: media.stdout }).on('line', (l) => {
       try {
         mediaNow = JSON.parse(l)
@@ -190,7 +195,7 @@ ipcMain.handle('media:now', () => {
 function mediaCmd(cmd) {
   if (!['toggle', 'play', 'pause', 'next', 'prev'].includes(cmd)) return
   if (media) return media.stdin.write(cmd + '\n')
-  spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'media.ps1'), '-Cmd', cmd], { windowsHide: true })
+  spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(SCRIPTS_DIR, 'media.ps1'), '-Cmd', cmd], { windowsHide: true })
 }
 ipcMain.handle('media:cmd', (_e, cmd) => mediaCmd(cmd))
 
@@ -199,7 +204,7 @@ let hue = null
 let hueNow = null // { lights: [{ addr, name, ok, on, bri, ct }] } or null
 function hueStart() {
   if (hue) return
-  hue = spawn('python', [path.join(__dirname, 'hue.py')], { windowsHide: true })
+  hue = spawn('python', [path.join(SCRIPTS_DIR, 'hue.py')], { windowsHide: true })
   readline.createInterface({ input: hue.stdout }).on('line', (l) => {
     try {
       hueNow = JSON.parse(l)
@@ -444,7 +449,7 @@ function onPhrase(text) {
 // Voice: voice.py sends every spoken phrase as a wav, Whisper transcribes it, onPhrase keeps the ones for Jarvis.
 function startVoice() {
   whisper.start() // load the model now so the first command isn't slow
-  const p = spawn(VOICE_PYTHON, [path.join(__dirname, 'voice.py')], {
+  const p = spawn(VOICE_PYTHON, [path.join(SCRIPTS_DIR, 'voice.py')], {
     windowsHide: true,
     env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
   })

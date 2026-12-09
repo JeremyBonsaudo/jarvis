@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const { spawn } = require('node:child_process')
 
 // whisper.cpp b5454 builds in <jarvis>: CUDA 12.4 + large-v3-turbo first, CPU + small as fallback.
-const ROOT = path.join(__dirname, '..')
+const ROOT = process.env.JARVIS_DATA || path.join(__dirname, '..') // set by main.cjs: %APPDATA%\jarvis in the .exe
 const BUILDS = [
   { exe: path.join(ROOT, 'whisper-cuda', 'Release', 'whisper-server.exe'), model: path.join(ROOT, 'whisper', 'ggml-large-v3-turbo.bin') },
   { exe: path.join(ROOT, 'whisper', 'bin', 'Release', 'whisper-server.exe'), model: path.join(ROOT, 'whisper', 'ggml-small.bin') },
