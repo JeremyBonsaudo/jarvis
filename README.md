@@ -198,7 +198,7 @@ Pour proposer une modification, voir [CONTRIBUTING.md](CONTRIBUTING.md).
 npm run dist
 ```
 
-Produit `release\Jarvis Setup 0.1.0.exe`, un installeur NSIS d'environ 120 Mo (`release\win-unpacked\Jarvis.exe` est la version sans installation). Le premier build télécharge Electron et NSIS.
+Produit `release\Jarvis Setup 0.2.0.exe`, un installeur NSIS d'environ 120 Mo (`release\win-unpacked\Jarvis.exe` est la version sans installation). Le premier build télécharge Electron et NSIS.
 
 **Différences avec le mode dev.** L'app installée est en lecture seule, ses données sont donc dans `%APPDATA%\Jarvis\` :
 
