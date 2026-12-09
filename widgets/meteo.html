@@ -3,7 +3,8 @@
 <style>
   html, body { margin: 0; height: 100%; background: transparent; color: #c8f6ff; font: 13px 'Segoe UI', sans-serif; }
   body { display: flex; flex-direction: column; justify-content: center; padding: 8px; box-sizing: border-box; }
-  #city { text-transform: uppercase; letter-spacing: 2px; font-size: 11px; opacity: .7; }
+  #city { text-transform: uppercase; letter-spacing: 2px; font-size: 11px; opacity: .7; background: transparent; border: 0; border-bottom: 1px solid transparent; color: inherit; font: inherit; padding: 0; outline: none; width: 100%; }
+  #city:hover, #city:focus { opacity: 1; border-bottom-color: rgba(0, 229, 255, .5); }
   #now { display: flex; align-items: center; gap: 10px; }
   #icon { font-size: 38px; }
   #temp { font-size: 44px; font-weight: 300; color: #00e5ff; text-shadow: 0 0 10px rgba(0, 229, 255, .6); }
@@ -15,12 +16,16 @@
   .day i { display: block; font-style: normal; font-size: 18px; }
   .day span { color: #00e5ff; }
 </style>
-<div id="city">Paris</div>
+<input id="city" value="Paris" title="Tape une ville puis Entrée" spellcheck="false">
 <div id="now"><div id="icon">…</div><div><div id="temp">--°</div><div id="desc">Chargement…</div></div></div>
 <div id="extra"></div>
 <div id="days"></div>
 <script>
-  const URL_API = 'https://api.open-meteo.com/v1/forecast?latitude=48.8566&longitude=2.3522&timezone=Europe%2FParis'
+  // La ville est gardée par Jarvis ({store} / {load}) : l'iframe sandbox n'a pas de localStorage.
+  let place = { name: 'Paris', lat: 48.8566, lon: 2.3522 }
+  const cityEl = document.getElementById('city')
+  cityEl.value = place.name
+  const apiUrl = () => `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&timezone=auto`
     + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code'
     + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=5'
 
@@ -40,7 +45,7 @@
 
   async function load() {
     try {
-      const d = await (await fetch(URL_API)).json()
+      const d = await (await fetch(apiUrl())).json()
       const c = d.current, [ic, label] = wmo(c.weather_code)
       document.getElementById('icon').textContent = ic
       document.getElementById('temp').textContent = Math.round(c.temperature_2m) + '°'
@@ -56,6 +61,34 @@
       document.getElementById('desc').textContent = 'Météo indisponible'
     }
   }
+  cityEl.addEventListener('keydown', async (e) => {
+    if (e.key === 'Escape') { cityEl.value = place.name; cityEl.blur() }
+    if (e.key !== 'Enter' || !cityEl.value.trim()) return
+    try {
+      const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&name='
+        + encodeURIComponent(cityEl.value.trim()))).json()
+      const r = g.results?.[0]
+      if (!r) { document.getElementById('desc').textContent = 'Ville introuvable'; return }
+      place = { name: r.name, lat: r.latitude, lon: r.longitude }
+      parent.postMessage({ store: place }, '*')
+      cityEl.value = place.name
+      cityEl.blur()
+      load()
+    } catch {
+      document.getElementById('desc').textContent = 'Recherche impossible'
+    }
+  })
+  cityEl.addEventListener('blur', () => { cityEl.value = place.name })
+
+  addEventListener('message', (ev) => {
+    if (ev.source === parent && ev.data && 'stored' in ev.data && ev.data.stored) {
+      place = ev.data.stored
+      cityEl.value = place.name
+      load()
+    }
+  })
+  parent.postMessage({ load: true }, '*')
+
   load()
   setInterval(load, 15 * 60 * 1000)
 </script>
