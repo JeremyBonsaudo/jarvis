@@ -1,12 +1,27 @@
-# Jarvis
+<p align="center">
+  <img src="build/icon.png" alt="Logo Jarvis" width="140">
+</p>
 
-> Cockpit de développement pour Windows : un terminal Claude Code, l'arborescence du repo, une preview et des widgets HTML, pilotables à la voix.
+<h1 align="center">Jarvis</h1>
 
-![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white)
-![License](https://img.shields.io/badge/license-MIT-green)
+<p align="center">
+  Cockpit de développement pour Windows : un terminal Claude Code, l'arborescence du repo,<br>
+  une preview et des widgets HTML, pilotables à la voix.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white" alt="Electron 45">
+  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
+  <img src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" alt="Vite 8">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white" alt="Windows 10/11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="Licence MIT"></a>
+</p>
+
+<p align="center">
+  <a href="#démarrage-rapide">Démarrage rapide</a> ·
+  <a href="#widgets">Widgets</a> ·
+  <a href="#compiler-un-exe">Compiler un .exe</a>
+</p>
 
 Jarvis réunit au même endroit ce qu'on garde ouvert en codant : Claude Code, le repo, la preview de l'app et des petits outils (agenda, musique, météo, commits…). On le commande au clavier ou en disant « Jarvis ».
 
