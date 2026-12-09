@@ -63,6 +63,8 @@ function createWindow() {
     height: 950,
     title: 'Jarvis',
     backgroundColor: '#05080d',
+    // Taskbar icon in dev; the .exe uses its own embedded icon.
+    icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'build', 'icon.png'),
     frame: false, // Jarvis's top bar is the title bar (drag region + its own window buttons)
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
