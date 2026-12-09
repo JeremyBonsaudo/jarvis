@@ -184,6 +184,8 @@ Les widgets n'ont ni accès réseau privilégié ni secrets. Ils envoient une de
 | `npm run typecheck` | Vérification TypeScript |
 | `npm run dist` | Build de production et installeur Windows (voir ci-dessous) |
 
+Pour proposer une modification, voir [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Compiler un .exe
 
 ```powershell
