@@ -43,6 +43,7 @@
     "files": [
       "dist/**",
       "electron/**",
+      ".env.example",
       "package.json"
     ],
     "asarUnpack": [

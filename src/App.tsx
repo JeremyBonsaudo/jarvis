@@ -108,6 +108,7 @@ function TopBar({ root, onOpen, open, onAdd }: { root: string | null; onOpen: ()
         <AddMenu open={open} onAdd={onAdd} />
         <button onClick={onOpen}>Ouvrir repo</button>
         <LayoutMenu />
+        <EnvMenu />
         <button onClick={() => window.jarvis.toggleFullScreen()} title="Plein écran (F11)">⛶</button>
         <div className="winctl">
           <button onClick={() => window.jarvis.winCtl('min')} title="Réduire">─</button>
@@ -510,6 +511,64 @@ function TreeNode({ e, root, tick, onEdit }: { e: Entry; root: string; tick: num
 }
 
 type WebviewEl = HTMLElement & { reload(): void; openDevTools(): void; getWebContentsId(): number }
+
+// Jarvis's .env (Google Agenda, GitHub, eBay keys...). Values are write-only: main never sends them back.
+function EnvMenu() {
+  const [show, setShow] = useState(false)
+  const [keys, setKeys] = useState<{ key: string; hint: string; set: boolean }[]>([])
+  const [vals, setVals] = useState<Record<string, string>>({})
+  const [newKey, setNewKey] = useState('')
+  const [msg, setMsg] = useState('')
+
+  const refresh = () => window.jarvis.envList().then(setKeys).catch((e) => setMsg(String(e.message ?? e)))
+  const save = async (key: string) => {
+    try {
+      await window.jarvis.envSet(key, vals[key] ?? '')
+      setVals({ ...vals, [key]: '' })
+      if (key === newKey.trim()) setNewKey('')
+      setMsg(`${key} enregistrée`)
+      refresh()
+    } catch (e) {
+      setMsg(String((e as Error).message).replace(/^.*Error: /, ''))
+    }
+  }
+  const field = (key: string, placeholder: string) => (
+    <input
+      type="password"
+      value={vals[key] ?? ''}
+      onChange={(e) => setVals({ ...vals, [key]: e.target.value })}
+      onKeyDown={(e) => e.key === 'Enter' && save(key)}
+      placeholder={placeholder}
+    />
+  )
+
+  return (
+    <div className="menu-wrap">
+      <button onClick={() => { setMsg(''); refresh(); setShow(!show) }} title="Variables d'environnement de Jarvis (.env)">🔐 Clés</button>
+      {show && (
+        <div className="menu env-menu">
+          {keys.map((k) => (
+            <div key={k.key} title={k.hint}>
+              <p><code>{k.key}</code> {k.set ? '● définie' : '○ vide'}</p>
+              {k.hint && <p>{k.hint}</p>}
+              <div className="layout-row">
+                {field(k.key, k.set ? 'Remplacer…' : 'Valeur')}
+                <button onClick={() => save(k.key)}>OK</button>
+              </div>
+            </div>
+          ))}
+          <p>Autre variable</p>
+          <div className="layout-row">
+            <input value={newKey} onChange={(e) => setNewKey(e.target.value.toUpperCase())} placeholder="NOM_VARIABLE" />
+            {field(newKey.trim(), 'Valeur')}
+            <button onClick={() => newKey.trim() && save(newKey.trim())}>OK</button>
+          </div>
+          <p>{msg || 'Enregistré dans le .env de Jarvis, actif tout de suite.'}</p>
+        </div>
+      )}
+    </div>
+  )
+}
 
 const PHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
 

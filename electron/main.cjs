@@ -10,6 +10,7 @@ const { isInside, githubRepo } = require('./paths.cjs')
 const { parseUiCmds } = require('./uicmd.cjs')
 const { findDevScripts } = require('./projects.cjs')
 const { localIntent } = require('./intents.cjs')
+const { envKeys, setEnvVar } = require('./envfile.cjs')
 // Dev: the source folder. Packaged (.exe): %APPDATA%\jarvis, since app.asar is read-only and widgets/.env must stay editable.
 const JARVIS_DIR = app.isPackaged ? app.getPath('userData') : app.getAppPath()
 process.env.JARVIS_DATA = JARVIS_DIR // whisper.cjs looks for whisper/ and whisper-cuda/ here
@@ -32,6 +33,18 @@ try {
 } catch (e) {
   if (e.code !== 'ENOENT') throw e
 }
+const ENV_FILE = path.join(JARVIS_DIR, '.env')
+const readOr = (f) => fs.readFile(f, 'utf8').catch((e) => (e.code === 'ENOENT' ? '' : Promise.reject(e)))
+
+// "Clés" menu: keys + set/unset only; values are written here and never sent back to the renderer.
+ipcMain.handle('env:list', async () =>
+  envKeys(await readOr(path.join(app.getAppPath(), '.env.example')), await readOr(ENV_FILE)))
+ipcMain.handle('env:set', async (_e, key, value) => {
+  if (typeof key !== 'string' || typeof value !== 'string') throw new Error('Texte attendu')
+  await fs.writeFile(ENV_FILE, setEnvVar(await readOr(ENV_FILE), key, value), 'utf8')
+  process.env[key] = value // widgets use it right away, no restart
+})
+
 // Last opened repo, reopened on next launch.
 const LAST_REPO_FILE = path.join(app.getPath('userData'), 'last-repo.txt')
 

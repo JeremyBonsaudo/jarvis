@@ -20,6 +20,8 @@ declare global {
       spx(): Promise<{ quote: Record<string, number | string>; history: { date: string; close: number }[] }>
       gcal(): Promise<{ title: string; location?: string; start: string; end: string; allDay: boolean }[]>
       githubCommits(repo: string, branch: string | null): Promise<{ commits: { sha: string; message: string; author: string; date: string }[]; unpushed: boolean }>
+      envList(): Promise<{ key: string; hint: string; set: boolean }[]>
+      envSet(key: string, value: string): Promise<void>
       ebaySearch(q: string): Promise<{ title: string; price?: string; shipping: string; country: string; image?: string; url: string }[]>
       ebayOpen(url: string): Promise<void>
       download(url: string, audio: boolean): Promise<string>

@@ -204,6 +204,8 @@ iframe { flex: 1; border: 0; background: transparent; }
 .menu p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
 .menu code { color: var(--cyan); }
 .layout-row { display: flex; gap: 4px; }
+.env-menu { width: 340px; max-height: 70vh; overflow-y: auto; }
+.env-menu .layout-row input { flex: 1; min-width: 0; }
 .layout-row > :first-child { flex: 1; min-width: 0; }
 
 /* ---------- content ---------- */

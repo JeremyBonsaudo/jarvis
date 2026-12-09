@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('jarvis', {
   spx: () =>ipcRenderer.invoke('spx:get'),
   gcal: () => ipcRenderer.invoke('gcal:get'),
   githubCommits: (repo, branch) => ipcRenderer.invoke('github:commits', repo, branch),
+  envList: () => ipcRenderer.invoke('env:list'),
+  envSet: (key, value) => ipcRenderer.invoke('env:set', key, value),
   ebaySearch: (q) => ipcRenderer.invoke('ebay:search', q),
   ebayOpen: (url) => ipcRenderer.invoke('ebay:open', url),
   download: (url, audio) => ipcRenderer.invoke('dl:get', url, audio),
