@@ -68,7 +68,13 @@ copy .env.example .env
 
 ## Configuration
 
-Les secrets vont dans `.env`, à la racine (non versionné). Partir de [`.env.example`](.env.example).
+Les secrets vont dans `.env` (non versionné) : à la racine du repo en mode dev, dans `%APPDATA%\Jarvis\.env` pour la version installée.
+
+**Depuis l'app** : bouton **🔐 Clés** dans la barre du haut. Il liste les variables du tableau ci-dessous avec leur aide, et indique si chacune est définie. Colle la valeur, puis **OK** ou Entrée : elle est écrite dans `.env` et prise en compte tout de suite, sans redémarrer. La ligne *Autre variable* ajoute une variable absente de la liste.
+
+Les valeurs ne sont jamais réaffichées : pour en changer une, saisis la nouvelle. Enregistrer une valeur vide la vide.
+
+**À la main** : copier [`.env.example`](.env.example) en `.env` et le remplir, puis relancer Jarvis.
 
 | Variable | Utilisée par | Comment l'obtenir |
 |---|---|---|
